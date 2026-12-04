@@ -493,8 +493,8 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   var MAX_ROULETTES = 10;                // 保存できるルーレットの数
   var MAX_CELLS = 60;                    // マスの最大数
   var MIN_CELLS = 2;                     // マスの最小数
-  var NAME_FIT = 'ellipsis';             // 名前が入りきらないとき：'ellipsis' 読める大きさで「…」と省略／'shrink' 小さくして全部書く
-  var NUMBER_ONLY_OVER = 20;             // これを超えたら盤面は番号だけ
+  var NAME_FIT = 'shrink';               // 名前が入りきらないとき：'ellipsis' 読める大きさで「…」と省略／'shrink' 小さくして全部書く
+  var NUMBER_ONLY_OVER = 9999;           // これを超えたら盤面は番号だけ（今は使わない：何マスでも名前を出し、文字の大きさを自動で合わせる）
   var PCT_MIN = 0.1, PCT_MAX = 99;       // マスの確率を％で決めるときの範囲。％で決めたマスの合計も 99% まで
   var MIN_SLICE = Math.PI * 2 * 0.006;   // 確率どおりの広さで描くときの、いちばん細いマスの角度（これより細いと見えないため）
   var MAX_WEIGHT = 10;                   // 当たりやすさの最大
@@ -2700,8 +2700,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
     var cells = boardCells(r, editBoard);      // 編集中の盤面（通常・確変1・確変2）のマス
     var list = $('cellList');
     list.textContent = '';
-    $('cellCount').textContent = 'マスの数：' + cells.length + ' / ' + MAX_CELLS +
-      (cells.length > NUMBER_ONLY_OVER ? '（' + NUMBER_ONLY_OVER + 'マスを超えると盤面は番号だけの表示になります）' : '');
+    $('cellCount').textContent = 'マスの数：' + cells.length + ' / ' + MAX_CELLS;
     $('btnAddCell').disabled = cells.length >= MAX_CELLS;
 
     cells.forEach(function (c, i) {
