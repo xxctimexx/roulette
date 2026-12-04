@@ -97,6 +97,10 @@ button, select, summary, label { touch-action: manipulation; -webkit-tap-highlig
 .row-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .save-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #fff3cd; color: #7a4b00; font-size: 13px; font-weight: bold; line-height: 1.6; }
 .save-toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 30; padding: 9px 18px; border-radius: 999px; background: rgba(43, 45, 66, 0.92); color: #fff; font-size: 14px; font-weight: bold; pointer-events: none; opacity: 0; }
+/* 編集画面を下まで進んだときに出る「一番上へ」ボタン。親指で押しやすい右下に置く */
+.top-btn { position: fixed; right: 14px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 29; border: none; border-radius: 999px; min-height: 52px; padding: 0 20px;
+  font-size: 16px; font-weight: bold; color: #fff; background: #7b2cbf; box-shadow: 0 4px 0 rgba(43, 45, 66, 0.3), 0 6px 16px rgba(43, 45, 66, 0.25); }
+.top-btn:active { transform: translateY(2px); }
 .save-toast.on { animation: saveToast 1.6s ease both; }
 @keyframes saveToast { 0% { opacity: 0; transform: translate(-50%, 8px); } 12%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
 .note { font-size: 14px; color: #fff; text-shadow: 0 1px 0 rgba(43, 45, 66, 0.35); margin: 0 0 12px; font-weight: bold; }
@@ -316,6 +320,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
 <!-- ===== 編集画面 ===== -->
 <section id="screenEdit" class="screen" hidden>
   <div id="saveToast" class="save-toast" hidden>✓ 保存しました</div>
+  <button id="btnTop" class="top-btn" type="button" hidden>↑ 一番上へ</button>
   <div class="bar">
     <span class="spacer"></span>
     <h1>編集</h1>
@@ -2543,7 +2548,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
     var p = probs(cells), f = pctInfo(cells), spans = document.querySelectorAll('#cellList .cell-prob'), warn = $('pctWarn'), msg = '';
     for (var i = 0; i < spans.length && i < cells.length; i++) {
       var fixed = cells[i].pct !== null;
-      spans[i].textContent = '→ 止まる確率 ' + fmtPct(p[i]) + (fixed ? '（固定）' : '（自動）');
+      spans[i].textContent = '→ 実際の確率 ' + fmtPct(p[i]) + (fixed ? '（固定）' : '（自動）');
       spans[i].className = 'cell-prob' + (fixed ? ' fixed' : '');
     }
     if (f.nFixed && f.wsum > 0 && f.fixed > PCT_MAX) msg = '⚠ ％を入れたマスの合計が ' + (Math.round(f.fixed * 10) / 10) + '% で、上限の ' + PCT_MAX + '% を超えています。比率を保ったまま、合計 ' + PCT_MAX + '% に縮めて抽選します。';
@@ -2758,7 +2763,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
       row.appendChild(opts);
 
       var opts0 = el('div', 'cell-opts');                    // 確率：％を入れるとその確率に固定。空欄なら自動
-      var qLabel = el('label', null, '確率');
+      var qLabel = el('label', null, '当たる確率');
       var qin = el('input', 'num-input pct-input');
       qin.type = 'number'; qin.min = String(PCT_MIN); qin.max = String(PCT_MAX); qin.step = '0.1'; qin.inputMode = 'decimal';
       qin.value = c.pct !== null ? String(c.pct) : ''; qin.placeholder = '自動';
@@ -2801,7 +2806,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
       var rLabel = el('label', null, 'リーチ演出'), rsel = el('select', 'reach-sel');
       [['auto', 'おまかせ（ルーレットの設定）'], ['none', 'なし']].concat(Reach.order).forEach(function (it) { var o = el('option', null, it[1]); o.value = it[0]; rsel.appendChild(o); });
       rsel.value = c.reach;
-      var qLabel = el('label', null, '確率'), qsel = el('select');
+      var qLabel = el('label', null, 'リーチの確率'), qsel = el('select');
       var q0 = el('option', null, 'ルーレットと同じ'); q0.value = ''; qsel.appendChild(q0);
       for (var q = 0; q <= 100; q += 5) { var qo = el('option', null, q + '%'); qo.value = String(q); qsel.appendChild(qo); }
       qsel.value = c.reachRate === null ? '' : String(c.reachRate);
@@ -2839,6 +2844,10 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   // ボタンと動きをつなぐ
   // =====================================================================
   $('btnSpin').addEventListener('click', spin);
+  // 「一番上へ」：編集画面を少し下へ進むと出てきて、押すと「完了」ボタンのある一番上まで戻る
+  function showTopBtn() { $('btnTop').hidden = $('screenEdit').hidden || (window.pageYOffset || document.documentElement.scrollTop) < 400; }
+  window.addEventListener('scroll', showTopBtn, { passive: true });
+  $('btnTop').addEventListener('click', function () { window.scrollTo(0, 0); showTopBtn(); });   // マスが多いとページが長いので、一瞬で戻す
   function showVolume() {
     $('btnSound').textContent = soundLabel();
     $('btnVolDown').disabled = state.volume <= 0; $('btnVolUp').disabled = state.volume >= MAX_VOLUME;
