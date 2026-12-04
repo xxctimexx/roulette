@@ -69,6 +69,12 @@ button, select, summary, label { touch-action: manipulation; -webkit-tap-highlig
   padding: 7px 12px; min-height: 40px; font-size: 13px; font-weight: bold; background: rgba(255, 255, 255, 0.9);
   box-shadow: 0 3px 0 rgba(43, 45, 66, 0.18);
 }
+/* 音量：［−］［音量：7］［＋］。まん中を押すとオフとオンが切り替わる */
+.sound-ctl { display: flex; align-items: center; padding: 0 2px; }
+.sound-ctl button { border: none; background: none; font: inherit; font-weight: bold; color: #2b2d42; min-height: 40px; padding: 0 4px; }
+.sound-ctl #btnVolDown, .sound-ctl #btnVolUp { width: 38px; font-size: 20px; }
+.sound-ctl #btnSound { min-width: 66px; }
+.sound-ctl button:disabled { opacity: 0.3; }
 .spin-row { text-align: center; margin-top: 16px; }
 .spin-btn {
   border: 5px solid #fff; border-radius: 999px; padding: 14px 64px; font-weight: bold; font-size: 24px; color: #fff;
@@ -287,7 +293,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
     <button id="btnToEdit" class="btn">編集</button>
   </div>
   <div class="stage">
-    <button id="btnSound" class="sound-btn">音量：3</button>
+    <div id="soundCtl" class="sound-btn sound-ctl"><button id="btnVolDown" type="button" aria-label="音量を下げる">−</button><button id="btnSound" type="button" aria-label="音のオン・オフ">音量：5</button><button id="btnVolUp" type="button" aria-label="音量を上げる">＋</button></div>
     <canvas id="wheel" aria-label="ルーレットの盤面"></canvas>
   </div>
   <div class="spin-row"><button id="btnSpin" class="spin-btn">回す</button></div>
@@ -579,8 +585,8 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
     });
     if (list.length === 0) return null;
     var currentId = list.some(function (r) { return r.id === data.currentId; }) ? data.currentId : list[0].id;
-    var vol = Math.round(Number(data.volume));                       // 音量 0（オフ）〜5。昔のデータ（オン・オフだけ）は 3 か 0 にする
-    if (!(vol >= 0 && vol <= 5) || data.volume === undefined || data.volume === null) vol = data.sound === false ? 0 : 3;
+    var vol = Math.round(Number(data.volume));                       // 音量 0（オフ）〜10。昔のデータ（オン・オフだけ）は 3 か 0 にする
+    if (!(vol >= 0 && vol <= MAX_VOLUME) || data.volume === undefined || data.volume === null) vol = data.sound === false ? 0 : 3;
     return { roulettes: list, currentId: currentId, volume: vol, sound: vol > 0 };
   }
   function load() {
@@ -589,7 +595,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
     state = cleanState(data);
     if (!state) {
       var first = makeRoulette('ルーレット1');
-      state = { roulettes: [first], currentId: first.id, volume: 3, sound: true };
+      state = { roulettes: [first], currentId: first.id, volume: 5, sound: true };
     }
   }
   var saveOk = true, saveTimer = null;
@@ -617,7 +623,11 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   // =====================================================================
   var audio = null;
   // 音量の段階ごとの大きさ（0 はオフ）。3 がふつうで、以前の音のおよそ2.5倍。5 はおよそ7倍
-  var VOLUME_GAIN = [0, 0.7, 1.4, 2.5, 4.2, 7];
+  // 1〜5 は以前と同じ大きさ。6〜10 はさらに大きく、10 がこのアプリで出せる上限
+  var MAX_VOLUME = 10;
+  var VOLUME_GAIN = [0, 0.7, 1.4, 2.5, 4.2, 7, 10, 14, 20, 28, 40];       // 押さえる装置に入れる前の大きさ
+  var VOLUME_POST = [1, 1, 1, 1, 1, 1, 1.2, 1.4, 1.6, 1.8, 2];            // 押さえたあとで、もう一度持ち上げる大きさ
+  var post = null, lastVolume = 5;
   var master = null;
   // すべての音が通る出口。音量をまとめて調整し、大きすぎて音が割れないように押さえる装置（コンプレッサー）を通す
   function out() {
@@ -625,9 +635,13 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
       master = audio.createGain();
       var comp = audio.createDynamicsCompressor();
       comp.threshold.value = -8; comp.knee.value = 6; comp.ratio.value = 14; comp.attack.value = 0.003; comp.release.value = 0.12;
-      master.connect(comp); comp.connect(audio.destination);
+      post = audio.createGain();
+      var clip = audio.createWaveShaper(), curve = new Float32Array(1024);     // 最後に、音が割れてバリバリ鳴らないよう、なめらかに頭を丸める
+      for (var ci = 0; ci < 1024; ci++) { var cx = (ci / 1023) * 2 - 1; curve[ci] = Math.tanh(cx * 1.6) / Math.tanh(1.6); }
+      clip.curve = curve;
+      master.connect(comp); comp.connect(post); post.connect(clip); clip.connect(audio.destination);
     }
-    master.gain.value = VOLUME_GAIN[state.volume] || 0;
+    master.gain.value = VOLUME_GAIN[state.volume] || 0; post.gain.value = VOLUME_POST[state.volume] || 1;
     return master;
   }
   function soundLabel() { return state.volume > 0 ? '音量：' + state.volume : '音：オフ'; }
@@ -1843,7 +1857,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
     $('btnSpin').textContent = on ? '…' : '回す';
     $('btnToList').disabled = on;
     $('btnToEdit').disabled = on;
-    $('btnSound').style.visibility = on ? 'hidden' : 'visible';   // 回っている間は演出のじゃまにならないように隠す
+    $('soundCtl').style.visibility = on ? 'hidden' : 'visible';   // 回っている間は演出のじゃまにならないように隠す
   }
   function spin() {
     if (spinning) return;
@@ -2519,7 +2533,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   function renderSpin() {
     var r = current();
     $('spinTitle').textContent = r.name;
-    $('btnSound').textContent = soundLabel();
+    showVolume();
     layout = buildLayout(r);
     startLoop();
   }
@@ -2825,12 +2839,19 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   // ボタンと動きをつなぐ
   // =====================================================================
   $('btnSpin').addEventListener('click', spin);
-  $('btnSound').addEventListener('click', function () {
-    state.volume = (state.volume + 1) % 6;          // 押すたびに 1→2→3→4→5→オフ→1 と変わる
-    state.sound = state.volume > 0; save();
+  function showVolume() {
     $('btnSound').textContent = soundLabel();
+    $('btnVolDown').disabled = state.volume <= 0; $('btnVolUp').disabled = state.volume >= MAX_VOLUME;
+  }
+  function setVolume(v) {
+    state.volume = Math.max(0, Math.min(MAX_VOLUME, v));
+    if (state.volume > 0) lastVolume = state.volume;
+    state.sound = state.volume > 0; save(); showVolume();
     if (state.sound) SOUND.plain();                 // 大きさがわかるように、ためしに鳴らす
-  });
+  }
+  $('btnVolDown').addEventListener('click', function () { setVolume(state.volume - 1); });
+  $('btnVolUp').addEventListener('click', function () { setVolume(state.volume + 1); });
+  $('btnSound').addEventListener('click', function () { setVolume(state.volume > 0 ? 0 : lastVolume); });   // まん中：オフ ⇔ 直前の音量
   $('btnToList').addEventListener('click', function () { show('list'); });
   $('btnToEdit').addEventListener('click', function () { editId = state.currentId; editBoard = 0; show('edit'); });
   $('btnListBack').addEventListener('click', function () { show('spin'); });
