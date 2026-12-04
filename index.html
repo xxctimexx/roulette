@@ -89,6 +89,10 @@ button, select, summary, label { touch-action: manipulation; -webkit-tap-highlig
 .dots { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
 .dots span { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.1); }
 .row-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.save-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #fff3cd; color: #7a4b00; font-size: 13px; font-weight: bold; line-height: 1.6; }
+.save-toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 30; padding: 9px 18px; border-radius: 999px; background: rgba(43, 45, 66, 0.92); color: #fff; font-size: 14px; font-weight: bold; pointer-events: none; opacity: 0; }
+.save-toast.on { animation: saveToast 1.6s ease both; }
+@keyframes saveToast { 0% { opacity: 0; transform: translate(-50%, 8px); } 12%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
 .note { font-size: 14px; color: #fff; text-shadow: 0 1px 0 rgba(43, 45, 66, 0.35); margin: 0 0 12px; font-weight: bold; }
 .field-label { display: block; font-weight: bold; margin-bottom: 6px; }
 .field + .field { margin-top: 14px; }
@@ -262,6 +266,9 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
 .dup .styleB.done .pts .unit { font-size: 26px; }
 .result-pts { font-size: clamp(34px, 11vw, 60px); font-weight: bold; color: #e8590c; margin: -8px 0 16px; line-height: 1.1; }
 .result-pts small { font-size: 0.45em; margin-left: 4px; }
+.pct-input { width: 78px; }
+.cell-prob { font-size: 13px; color: #6c6f85; }
+.cell-prob.fixed { color: #b35c00; font-weight: bold; }
 .num-input { width: 96px; padding: 8px; border-radius: 10px; border: 2px solid #d8d9e6; background: #fff; }
 .cell-opts label.check { gap: 6px; font-weight: bold; }
 .cell-opts select.reach-sel { max-width: 190px; }
@@ -280,7 +287,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
     <button id="btnToEdit" class="btn">編集</button>
   </div>
   <div class="stage">
-    <button id="btnSound" class="sound-btn">音：オン</button>
+    <button id="btnSound" class="sound-btn">音量：3</button>
     <canvas id="wheel" aria-label="ルーレットの盤面"></canvas>
   </div>
   <div class="spin-row"><button id="btnSpin" class="spin-btn">回す</button></div>
@@ -295,17 +302,20 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
     <span class="spacer"></span>
   </div>
   <p id="listCount" class="note"></p>
+  <p class="save-warn" hidden>⚠ この開き方では保存できません。画面を閉じるとルーレットが消えます。チャットの中のプレビューやプライベートブラウズではなく、Chrome や Safari でファイル（または公開先のアドレス）を開いてください。</p>
   <div id="listBody"></div>
   <button id="btnNew" class="btn primary">＋ 新しく作る</button>
 </section>
 
 <!-- ===== 編集画面 ===== -->
 <section id="screenEdit" class="screen" hidden>
+  <div id="saveToast" class="save-toast" hidden>✓ 保存しました</div>
   <div class="bar">
     <span class="spacer"></span>
     <h1>編集</h1>
     <button id="btnEditDone" class="btn primary">完了</button>
   </div>
+  <p class="save-warn" hidden>⚠ この開き方では保存できません。画面を閉じるとルーレットが消えます。チャットの中のプレビューやプライベートブラウズではなく、Chrome や Safari でファイル（または公開先のアドレス）を開いてください。</p>
   <div class="card">
     <div class="field">
       <label class="field-label" for="editName">ルーレットの名前</label>
@@ -317,6 +327,14 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
         <option value="1">止まる前にズーム（矢印の近くへカメラが寄る）</option>
         <option value="0">いつも全体を見せる</option>
       </select>
+    </div>
+    <div class="field">
+      <label class="field-label" for="editPctWidth">確率を％で決めたマスの広さ</label>
+      <select id="editPctWidth" class="select-input">
+        <option value="real">確率どおりの広さ（1%のマスは細くなる）</option>
+        <option value="weight">当たりやすさの数字どおりの広さ（見た目は変えない）</option>
+      </select>
+      <p class="hint">マスの「確率」に％を入れたときだけ関係します。入れていなければ、どちらでも同じです。</p>
     </div>
     <div class="field">
       <label class="field-label" for="editSkin">ホイールのデザイン</label>
@@ -411,6 +429,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   </details>
   <div id="boardTabs" class="tabs" hidden></div>
   <p id="cellCount" class="note"></p>
+  <p id="pctWarn" class="save-warn pct-warn" hidden></p>
   <p class="note">種類を「★ 当たり」にしたマスでは当たりの演出、「ハズレ」にしたマスでは外れの演出が出ます。「ふつう」のマスでは、どちらも出ません。「ドラムロール」にチェックを入れたマスでは、そのマスに止まる直前にドラムロールが鳴ります。</p>
   <div class="card" id="cellList"></div>
   <div class="row-btns">
@@ -463,7 +482,10 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   var MAX_ROULETTES = 10;                // 保存できるルーレットの数
   var MAX_CELLS = 60;                    // マスの最大数
   var MIN_CELLS = 2;                     // マスの最小数
+  var NAME_FIT = 'ellipsis';             // 名前が入りきらないとき：'ellipsis' 読める大きさで「…」と省略／'shrink' 小さくして全部書く
   var NUMBER_ONLY_OVER = 20;             // これを超えたら盤面は番号だけ
+  var PCT_MIN = 0.1, PCT_MAX = 99;       // マスの確率を％で決めるときの範囲。％で決めたマスの合計も 99% まで
+  var MIN_SLICE = Math.PI * 2 * 0.006;   // 確率どおりの広さで描くときの、いちばん細いマスの角度（これより細いと見えないため）
   var MAX_WEIGHT = 10;                   // 当たりやすさの最大
   var MAX_POINTS = 999999;               // 1マスに設定できるポイントの上限
   var MAX_DOUBLE = 10;                   // ダブルアップの最大回数の上限
@@ -489,12 +511,13 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   var state = null;
 
   function makeCell(index) {
-    return { name: '項目' + (index + 1), color: PALETTE[index % PALETTE.length], weight: 1, kind: 'none', points: 0, dup: false, reach: 'auto', reachRate: null, drum: false };   // kind：'win' 当たり／'lose' ハズレ／'none' ふつう
+    return { name: '項目' + (index + 1), color: PALETTE[index % PALETTE.length], weight: 1, pct: null, kind: 'none', points: 0, dup: false, reach: 'auto', reachRate: null, drum: false };   // pct：確率を％で直接決めるときの数字（null は自動）／kind：'win' 当たり／'lose' ハズレ／'none' ふつう
   }
   function makeSettings(s) {
     var all = REACH_IDS, list = (s && Array.isArray(s.reach)) ? s.reach.filter(function (id, i, arr) { return all.indexOf(id) >= 0 && arr.indexOf(id) === i; }) : all.slice();
     var rate = Math.round(Number(s && s.reachRate)); if (!(rate >= 0 && rate <= 100) || !s || s.reachRate === undefined) rate = 30;
     return {
+      pctWidth: (s && s.pctWidth === 'weight') ? 'weight' : 'real',   // ％で決めたマスの広さ（real：確率どおり／weight：当たりやすさの数字どおり）
       zoom: !(s && s.zoom === false),               // 見せ方（true：止まる前にズーム）
       skin: (s && (s.skin === 'gold' || s.skin === 'neon')) ? s.skin : 'pop',   // ホイールのデザイン
       centerText: String((s && s.centerText) || '').slice(0, 16),               // 中央に入れる文字（空なら星のマーク）
@@ -541,7 +564,9 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
     var reach = (c && (c.reach === 'none' || REACH_IDS.indexOf(c.reach) >= 0)) ? c.reach : 'auto';
     var rr = (c && c.reachRate !== null && c.reachRate !== undefined) ? Math.round(Number(c.reachRate)) : null;
     if (!(rr >= 0 && rr <= 100)) rr = null;
-    return { name: String((c && c.name) || ''), color: color, weight: w, kind: kind, points: pts, dup: !!(c && c.dup) && pts > 0, reach: reach, reachRate: rr, drum: !!(c && c.drum) };   // drum：止まる前にドラムロールを鳴らす   // points：止まったときのポイント／dup：ダブルアップの対象
+    var pct = (c && c.pct !== null && c.pct !== undefined && c.pct !== '') ? Math.round(Number(c.pct) * 10) / 10 : null;   // ％は 0.1〜99 の範囲、0.1きざみ
+    if (!(pct >= PCT_MIN && pct <= PCT_MAX)) pct = null;
+    return { name: String((c && c.name) || ''), color: color, weight: w, pct: pct, kind: kind, points: pts, dup: !!(c && c.dup) && pts > 0, reach: reach, reachRate: rr, drum: !!(c && c.drum) };   // drum：止まる前にドラムロールを鳴らす   // points：止まったときのポイント／dup：ダブルアップの対象
   }
   function cleanState(data) {
     if (!data || !Array.isArray(data.roulettes)) return null;
@@ -554,7 +579,9 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
     });
     if (list.length === 0) return null;
     var currentId = list.some(function (r) { return r.id === data.currentId; }) ? data.currentId : list[0].id;
-    return { roulettes: list, currentId: currentId, sound: data.sound !== false };
+    var vol = Math.round(Number(data.volume));                       // 音量 0（オフ）〜5。昔のデータ（オン・オフだけ）は 3 か 0 にする
+    if (!(vol >= 0 && vol <= 5) || data.volume === undefined || data.volume === null) vol = data.sound === false ? 0 : 3;
+    return { roulettes: list, currentId: currentId, volume: vol, sound: vol > 0 };
   }
   function load() {
     var data = null;
@@ -562,11 +589,22 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
     state = cleanState(data);
     if (!state) {
       var first = makeRoulette('ルーレット1');
-      state = { roulettes: [first], currentId: first.id, sound: true };
+      state = { roulettes: [first], currentId: first.id, volume: 3, sound: true };
     }
   }
+  var saveOk = true, saveTimer = null;
   function save() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* 保存できない環境では何もしない */ }
+    // 保存したあと、本当に保存できたかを読み直して確かめる
+    try { var text = JSON.stringify(state); localStorage.setItem(STORAGE_KEY, text); saveOk = localStorage.getItem(STORAGE_KEY) === text; } catch (e) { saveOk = false; }
+    showSaveState();
+  }
+  // 保存できたら「✓ 保存しました」を少しのあいだ表示し、できない環境では注意書きを出し続ける
+  function showSaveState() {
+    var warn = document.querySelectorAll('.save-warn'), toast = document.getElementById('saveToast');
+    for (var i = 0; i < warn.length; i++) warn[i].hidden = saveOk;
+    if (!toast || !saveOk || document.getElementById('screenSpin').hidden === false) return;   // 回す画面では出さない
+    toast.hidden = false; toast.classList.remove('on'); void toast.offsetWidth; toast.classList.add('on');
+    clearTimeout(saveTimer); saveTimer = setTimeout(function () { toast.hidden = true; }, 1600);
   }
   function findRoulette(id) {
     for (var i = 0; i < state.roulettes.length; i++) if (state.roulettes[i].id === id) return state.roulettes[i];
@@ -578,6 +616,21 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   // 音（音声ファイルを使わず、その場で音を作る）
   // =====================================================================
   var audio = null;
+  // 音量の段階ごとの大きさ（0 はオフ）。3 がふつうで、以前の音のおよそ2.5倍。5 はおよそ7倍
+  var VOLUME_GAIN = [0, 0.7, 1.4, 2.5, 4.2, 7];
+  var master = null;
+  // すべての音が通る出口。音量をまとめて調整し、大きすぎて音が割れないように押さえる装置（コンプレッサー）を通す
+  function out() {
+    if (!master) {
+      master = audio.createGain();
+      var comp = audio.createDynamicsCompressor();
+      comp.threshold.value = -8; comp.knee.value = 6; comp.ratio.value = 14; comp.attack.value = 0.003; comp.release.value = 0.12;
+      master.connect(comp); comp.connect(audio.destination);
+    }
+    master.gain.value = VOLUME_GAIN[state.volume] || 0;
+    return master;
+  }
+  function soundLabel() { return state.volume > 0 ? '音量：' + state.volume : '音：オフ'; }
   function tone(freq, start, len, type, vol, slideTo) {
     if (!state.sound) return;
     try {
@@ -587,7 +640,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
       o.type = type || 'triangle'; o.frequency.setValueAtTime(freq, t);
       if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + len);
       g.gain.setValueAtTime(vol || 0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
-      o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + len + 0.02);
+      o.connect(g); g.connect(out()); o.start(t); o.stop(t + len + 0.02);
     } catch (e) { /* 音が出せない環境では何もしない */ }
   }
   // スマホ（特にiPhone）は、画面にさわった瞬間にしか音の準備ができないので、最初のタッチで準備しておく
@@ -607,7 +660,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
       for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
       var src = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
       src.buffer = buf; f.type = 'lowpass'; f.frequency.value = cutoff || 800; g.gain.value = vol || 0.2;
-      src.connect(f); f.connect(g); g.connect(audio.destination); src.start(audio.currentTime + start);
+      src.connect(f); f.connect(g); g.connect(out()); src.start(audio.currentTime + start);
     } catch (e) { /* 音が出せない環境では何もしない */ }
   }
   // 演出の中で鳴らす音
@@ -1331,15 +1384,40 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   var spinning = false;
 
   // 各マスが盤面のどこからどこまでを占めるか（当たりやすさに比例）
-  function slices(cells) {
-    var total = 0, i;
-    for (i = 0; i < cells.length; i++) total += cells[i].weight;
-    var out = [], a = 0;
-    for (i = 0; i < cells.length; i++) {
-      var size = cells[i].weight / total * TAU;
-      out.push({ start: a, size: size });
-      a += size;
+  // 各マスに止まる確率（合計が1になる数字の並び）。
+  // ％を入れたマスはその確率、入れていないマスは「残り」を当たりやすさの数字の比で分け合う
+  function pctInfo(cells) {
+    var fixed = 0, wsum = 0, i, nFixed = 0;
+    for (i = 0; i < cells.length; i++) { if (cells[i].pct !== null && cells[i].pct !== undefined) { fixed += cells[i].pct; nFixed++; } else wsum += cells[i].weight; }
+    var scale = 1;
+    if (nFixed && wsum > 0 && fixed > PCT_MAX) scale = PCT_MAX / fixed;      // ％の合計が大きすぎるときは、比率を保って縮める
+    if (nFixed && wsum === 0) scale = 100 / fixed;                           // 全マスに％を入れたときは、合計が100%になるように調整
+    return { fixed: fixed, nFixed: nFixed, wsum: wsum, scale: scale };
+  }
+  function probs(cells) {
+    var f = pctInfo(cells), out = [], rest = 1 - f.fixed * f.scale / 100;
+    for (var i = 0; i < cells.length; i++) {
+      var c = cells[i];
+      out.push((c.pct !== null && c.pct !== undefined) ? c.pct * f.scale / 100 : rest * c.weight / f.wsum);
     }
+    return out;
+  }
+  // 盤面でのマスの広さ。mode が 'real' なら確率どおり、それ以外は当たりやすさの数字どおり
+  function slices(cells, mode) {
+    var share = [], total = 0, i, n = cells.length;
+    if (mode === 'real') share = probs(cells);
+    else { for (i = 0; i < n; i++) total += cells[i].weight; for (i = 0; i < n; i++) share.push(cells[i].weight / total); }
+    var size = share.map(function (p) { return p * TAU; });
+    for (var pass = 0; pass < 6; pass++) {          // 細すぎるマスは最低の細さまで広げ、そのぶん他のマスを少しずつ縮める
+      var small = 0, big = 0;
+      for (i = 0; i < n; i++) { if (size[i] <= MIN_SLICE) small += 1; else big += size[i]; }
+      if (!small || !big) break;
+      var k = (TAU - small * MIN_SLICE) / big, changed = false;
+      for (i = 0; i < n; i++) { if (size[i] <= MIN_SLICE) { if (size[i] !== MIN_SLICE) changed = true; size[i] = MIN_SLICE; } else size[i] *= k; }
+      if (!changed && Math.abs(k - 1) < 1e-9) break;
+    }
+    var out = [], a = 0;
+    for (i = 0; i < n; i++) { out.push({ start: a, size: size[i] }); a += size[i]; }
     return out;
   }
   function textColor(hex) {
@@ -1356,7 +1434,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   }
   // マスの角度、ピンの当たり判定、文字の向きと大きさを前もって計算する
   function buildLayout(r, bd) {
-    var b = bd === undefined ? view.board : bd, cells = boardCells(r, b), centerText = r.settings.centerText.trim(), sl = slices(cells), numberOnly = cells.length > NUMBER_ONLY_OVER, minSize = TAU, i;
+    var b = bd === undefined ? view.board : bd, cells = boardCells(r, b), centerText = r.settings.centerText.trim(), sl = slices(cells, r.settings.pctWidth), numberOnly = cells.length > NUMBER_ONLY_OVER, minSize = TAU, i;
     for (i = 0; i < sl.length; i++) if (sl[i].size < minSize) minSize = sl[i].size;
     var labels = [];
     function tanFont(text, radius, half) { return Math.min(R * 0.105, 2 * R * radius * Math.sin(half) * 0.84 / (widthAt100(text) / 100)); }
@@ -1374,7 +1452,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
         // 案3：中心から外へ向かう向き。細いマスではこちらのほうが大きく書ける
         var room = R * (centerText ? 0.86 - CENTER_R - 0.05 : 0.6), rfont = Math.min(R * 0.085, 2 * R * 0.42 * Math.sin(half) * 0.9, room / (widthAt100(text) / 100));
         if (rfont > best.font * 1.1) best = { mode: 'rad', lines: [text], font: rfont };
-        if (best.font < R * 0.034) {        // それでも小さすぎるときは、読める大きさにして入る分だけ書く
+        if (best.font < R * 0.034 && NAME_FIT === 'ellipsis') {        // それでも小さすぎるときは、読める大きさにして入る分だけ書く
           var minFont = Math.max(R * 0.02, Math.min(R * 0.034, 2 * R * 0.42 * Math.sin(half) * 0.9));
           best = { mode: 'rad', lines: [fitTo(text, minFont, room)], font: minFont };
         }
@@ -1676,11 +1754,9 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   // =====================================================================
   // 当たりやすさの数字に応じて、止まるマスを1つ選ぶ
   function pickIndex(cells) {
-    var total = 0, i;
-    for (i = 0; i < cells.length; i++) total += cells[i].weight;
-    var x = Math.random() * total;
+    var p = probs(cells), x = Math.random(), i;       // 0〜1 の乱数を引いて、確率の大きさに応じたマスを選ぶ
     for (i = 0; i < cells.length; i++) {
-      x -= cells[i].weight;
+      x -= p[i];
       if (x < 0) return i;
     }
     return cells.length - 1;
@@ -2443,12 +2519,25 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   function renderSpin() {
     var r = current();
     $('spinTitle').textContent = r.name;
-    $('btnSound').textContent = '音：' + (state.sound ? 'オン' : 'オフ');
+    $('btnSound').textContent = soundLabel();
     layout = buildLayout(r);
     startLoop();
   }
+  // 編集画面の各マスに「実際に止まる確率」を表示し、％の入れ方に問題があれば注意書きを出す
+  function fmtPct(p) { var v = p * 100; return (v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(3)).replace(/\.?0+$/, '') + '%'; }
+  function refreshProbs(cells) {
+    var p = probs(cells), f = pctInfo(cells), spans = document.querySelectorAll('#cellList .cell-prob'), warn = $('pctWarn'), msg = '';
+    for (var i = 0; i < spans.length && i < cells.length; i++) {
+      var fixed = cells[i].pct !== null;
+      spans[i].textContent = '→ 止まる確率 ' + fmtPct(p[i]) + (fixed ? '（固定）' : '（自動）');
+      spans[i].className = 'cell-prob' + (fixed ? ' fixed' : '');
+    }
+    if (f.nFixed && f.wsum > 0 && f.fixed > PCT_MAX) msg = '⚠ ％を入れたマスの合計が ' + (Math.round(f.fixed * 10) / 10) + '% で、上限の ' + PCT_MAX + '% を超えています。比率を保ったまま、合計 ' + PCT_MAX + '% に縮めて抽選します。';
+    else if (f.nFixed && f.wsum === 0 && Math.abs(f.fixed - 100) > 0.05) msg = '⚠ 全マスに％が入っていて、合計が ' + (Math.round(f.fixed * 10) / 10) + '% です。比率を保ったまま、合計 100% になるように調整して抽選します。';
+    warn.textContent = msg; warn.hidden = !msg;
+  }
   function resetWheel() {
-    var sl = slices(current().cells);
+    var sl = slices(current().cells, current().settings.pctWidth);
     view.rot = -sl[0].size / 2; view.prevRot = view.rot;          // 1番目のマスの真ん中を矢印の下に
     view.flap = 0; view.flapV = 0; view.zoom = 0; view.zoomUntil = 0; view.fx = null; view.spin = null;
     view.cam = 0; view.reach = null; view.ov = null;
@@ -2466,7 +2555,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   function renderList() {
     var body = $('listBody');
     body.textContent = '';
-    $('listCount').textContent = '保存中：' + state.roulettes.length + ' / ' + MAX_ROULETTES + '個';
+    $('listCount').textContent = (saveOk ? 'この端末に保存中：' : '作成中：') + state.roulettes.length + ' / ' + MAX_ROULETTES + '個' + (saveOk ? '（自動で保存されます）' : '');
     $('btnNew').disabled = state.roulettes.length >= MAX_ROULETTES;
 
     state.roulettes.forEach(function (r) {
@@ -2519,6 +2608,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
     if (!r) { show('list'); return; }
     $('editName').value = r.name;
     $('editZoom').value = r.settings.zoom ? '1' : '0';
+    $('editPctWidth').value = r.settings.pctWidth;
     $('editSkin').value = r.settings.skin; $('editCenter').value = r.settings.centerText;
     var fsel = $('editCenterFont');
     if (!fsel.options.length) CENTER_FONTS.forEach(function (f) { var o = el('option', null, f[1]); o.value = f[0]; fsel.appendChild(o); });
@@ -2619,8 +2709,8 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
         o.value = String(w);
         sel.appendChild(o);
       }
-      sel.value = String(c.weight);
-      sel.addEventListener('change', function () { c.weight = Number(sel.value); save(); });
+      sel.value = String(c.weight); sel.disabled = c.pct !== null;
+      sel.addEventListener('change', function () { c.weight = Number(sel.value); save(); refreshProbs(cells); });
       wLabel.appendChild(sel);
       opts.appendChild(wLabel);
 
@@ -2645,13 +2735,31 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
       var dup = el('button', 'icon-btn wide', '複製');
       dup.type = 'button'; dup.disabled = cells.length >= MAX_CELLS; dup.setAttribute('aria-label', 'このマスを複製');
       dup.addEventListener('click', function () {            // 同じ名前・色・当たりやすさ・種類のマスを、すぐ下に作る
-        cells.splice(i + 1, 0, { name: c.name, color: c.color, weight: c.weight, kind: c.kind, points: c.points, dup: c.dup, reach: c.reach, reachRate: c.reachRate, drum: c.drum });
+        cells.splice(i + 1, 0, { name: c.name, color: c.color, weight: c.weight, pct: c.pct, kind: c.kind, points: c.points, dup: c.dup, reach: c.reach, reachRate: c.reachRate, drum: c.drum });
         save(); renderCells(r);
       });
       right.appendChild(dup); right.appendChild(up); right.appendChild(down); right.appendChild(del);
       opts.appendChild(right);
 
       row.appendChild(opts);
+
+      var opts0 = el('div', 'cell-opts');                    // 確率：％を入れるとその確率に固定。空欄なら自動
+      var qLabel = el('label', null, '確率');
+      var qin = el('input', 'num-input pct-input');
+      qin.type = 'number'; qin.min = String(PCT_MIN); qin.max = String(PCT_MAX); qin.step = '0.1'; qin.inputMode = 'decimal';
+      qin.value = c.pct !== null ? String(c.pct) : ''; qin.placeholder = '自動';
+      qin.setAttribute('aria-label', 'マス' + (i + 1) + 'の確率（％）');
+      qin.addEventListener('input', function () {
+        var v = Math.round(Number(qin.value) * 10) / 10;
+        c.pct = (qin.value !== '' && v >= PCT_MIN) ? Math.min(v, PCT_MAX) : null;
+        sel.disabled = c.pct !== null;                       // ％を入れたマスは「当たりやすさ」の数字を確率に使わない
+        save(); refreshProbs(cells);
+      });
+      qin.addEventListener('blur', function () { qin.value = c.pct !== null ? String(c.pct) : ''; });
+      qLabel.appendChild(qin); qLabel.appendChild(document.createTextNode('%'));
+      opts0.appendChild(qLabel);
+      opts0.appendChild(el('span', 'cell-prob'));
+      row.appendChild(opts0);
 
       var opts2 = el('div', 'cell-opts');                    // ポイントとダブルアップ
       var pLabel = el('label', null, 'ポイント');
@@ -2691,6 +2799,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
       row.appendChild(opts3);
       list.appendChild(row);
     });
+    refreshProbs(cells);
   }
   function addCell() {
     var r = findRoulette(editId);
@@ -2717,9 +2826,10 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   // =====================================================================
   $('btnSpin').addEventListener('click', spin);
   $('btnSound').addEventListener('click', function () {
-    state.sound = !state.sound; save();
-    $('btnSound').textContent = '音：' + (state.sound ? 'オン' : 'オフ');
-    if (state.sound) SOUND.plain();
+    state.volume = (state.volume + 1) % 6;          // 押すたびに 1→2→3→4→5→オフ→1 と変わる
+    state.sound = state.volume > 0; save();
+    $('btnSound').textContent = soundLabel();
+    if (state.sound) SOUND.plain();                 // 大きさがわかるように、ためしに鳴らす
   });
   $('btnToList').addEventListener('click', function () { show('list'); });
   $('btnToEdit').addEventListener('click', function () { editId = state.currentId; editBoard = 0; show('edit'); });
@@ -2741,6 +2851,10 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
   $('editCenterFont').addEventListener('change', function () {
     var r = findRoulette(editId);
     if (r) { r.settings.centerFont = $('editCenterFont').value; save(); }
+  });
+  $('editPctWidth').addEventListener('change', function () {
+    var r = findRoulette(editingId);
+    if (r) { r.settings.pctWidth = $('editPctWidth').value; save(); }
   });
   $('editZoom').addEventListener('change', function () {
     var r = findRoulette(editId);
@@ -2816,11 +2930,14 @@ input[type="range"] { width: 100%; accent-color: var(--pink); }
 
   // ---- はじめに動かす ----
   load();
+  // 開いた時点で、この環境で保存ができるかを確かめておく
+  try { localStorage.setItem(STORAGE_KEY + '-test', '1'); saveOk = localStorage.getItem(STORAGE_KEY + '-test') === '1'; localStorage.removeItem(STORAGE_KEY + '-test'); } catch (e) { saveOk = false; }
+  showSaveState();
   resetWheel();
   show('spin');
 
   // 確認用（アプリの動きには影響しません）
-  window.__rouletteTest = { openDouble: openDouble, slices: slices, spinDelta: spinDelta, buildPlan: buildPlan, setLayout: function (r) { layout = buildLayout(r); return layout; }, Reach: Reach, pickIndex: pickIndex, mod: mod, buildLayout: buildLayout, view: view, state: function () { return state; }, quality: function () { return quality; } };
+  window.__rouletteTest = { openDouble: openDouble, probs: probs, slices: slices, spinDelta: spinDelta, buildPlan: buildPlan, setLayout: function (r) { layout = buildLayout(r); return layout; }, Reach: Reach, pickIndex: pickIndex, mod: mod, buildLayout: buildLayout, view: view, state: function () { return state; }, quality: function () { return quality; } };
 })();
 </script>
 </body>
